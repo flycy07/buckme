@@ -60,3 +60,10 @@ app.*.map.json
 
 # Build web pubblicata (artefatto, si rigenera con flutter build web)
 /site/web/
+
+# Foto di riferimento del design originale: non fanno parte dell'app
+/assets/IMG_*
+
+# Dipendenze e bundle del server (site/worker.js si rigenera con node build.mjs)
+/server/node_modules/
+/server/package-lock.json

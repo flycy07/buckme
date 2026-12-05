@@ -11,6 +11,77 @@ import '../../shared/widgets/profile_avatar.dart';
 import '../../shared/widgets/sheets.dart';
 
 /// Edit the profile shown in the Home header.
+/// Sign in once and the money follows the account on every phone.
+class _AccountSection extends StatelessWidget {
+  const _AccountSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final cloud = AppScope.of(context).cloud;
+    return ListenableBuilder(
+      listenable: cloud,
+      builder: (context, _) {
+        final signedIn = cloud.signedIn;
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.buttonBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    signedIn ? Icons.cloud_done_rounded : Icons.cloud_off_rounded,
+                    size: 20,
+                    color: signedIn ? AppColors.primary : AppColors.textSecondary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      signedIn ? 'Account collegato' : 'Solo su questo telefono',
+                      style: AppTypography.bodyStrong.copyWith(fontSize: 15),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                signedIn
+                    ? 'Connesso come ${cloud.user?.label}. Soldi, prestiti e contatti si ritrovano anche su un altro telefono.'
+                    : 'Con un account i tuoi soldi restano salvati anche se cambi telefono o cancelli i dati del browser.',
+                style: AppTypography.bodySecondary.copyWith(fontSize: 13),
+              ),
+              if (cloud.error != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  cloud.error!,
+                  style: AppTypography.bodySecondary.copyWith(fontSize: 13, color: AppColors.warning),
+                ),
+              ],
+              const SizedBox(height: 10),
+              if (signedIn)
+                AppButton(
+                  label: 'Esci dall\u2019account',
+                  onTap: cloud.busy ? null : cloud.signOut,
+                )
+              else
+                AppButton.primary(
+                  label: cloud.busy ? 'Un attimo\u2026' : 'Accedi con email o Google',
+                  onTap: cloud.busy ? null : cloud.signIn,
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 class ProfileSheet extends StatefulWidget {
   const ProfileSheet({super.key});
 
@@ -120,6 +191,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
           onTap: canSave ? _save : null,
         ),
         AppButton(label: 'Annulla', onTap: () => Navigator.of(context).pop()),
+        const _AccountSection(),
       ],
     );
   }

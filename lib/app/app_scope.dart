@@ -1,11 +1,13 @@
 import 'package:flutter/widgets.dart';
 
 import '../data/datasources/banking_data_source.dart';
+import '../data/datasources/cloud_store.dart';
 import '../data/datasources/mock_data_sources.dart';
 import '../data/datasources/profile_store.dart';
 import '../data/datasources/savings_store.dart';
 import '../data/repositories/repositories.dart';
 import '../state/accounts_controller.dart';
+import '../state/cloud_controller.dart';
 import '../state/profile_controller.dart';
 
 /// Composition root. This is the only place that decides which concrete data
@@ -17,10 +19,15 @@ class AppDependencies {
     required this.contentRepository,
     required this.profileStore,
     required this.savingsStore,
+    CloudStore? cloudStore,
   }) {
     accounts = AccountsController(accountRepository);
     content = ContentController(contentRepository);
     profile = ProfileController(profileStore);
+    cloud = CloudController(cloudStore ?? CloudStore(), onRemoteApplied: _reloadLocal);
+    // Every change of profile or money is sent to the account (when signed in).
+    accounts.addListener(_onLocalChanged);
+    profile.addListener(_onLocalChanged);
   }
 
   factory AppDependencies({
@@ -28,6 +35,7 @@ class AppDependencies {
     ContentDataSource? content,
     ProfileStore? profileStore,
     SavingsStore? savingsStore,
+    CloudStore? cloudStore,
   }) {
     final savings = savingsStore ?? SavingsStore();
     return AppDependencies._(
@@ -37,6 +45,7 @@ class AppDependencies {
       contentRepository: DefaultContentRepository(content ?? MockContentDataSource()),
       profileStore: profileStore ?? ProfileStore(),
       savingsStore: savings,
+      cloudStore: cloudStore,
     );
   }
 
@@ -47,6 +56,19 @@ class AppDependencies {
   late final AccountsController accounts;
   late final ContentController content;
   late final ProfileController profile;
+  late final CloudController cloud;
+
+  void _onLocalChanged() {
+    if (cloud.isApplyingRemote) return;
+    cloud.markDirty();
+  }
+
+  /// Rewrites the app state from the preferences (after the account's data
+  /// replaced the local copy).
+  Future<void> _reloadLocal() async {
+    await profile.load();
+    await accounts.load(profileId: profile.profile?.id ?? '');
+  }
 
   Future<void>? _ready;
 
@@ -54,6 +76,9 @@ class AppDependencies {
   Future<void> get ready => _ready ??= _start();
 
   Future<void> _start() async {
+    // First the account: when the data lives on the server it lands here, then
+    // the screens read it.
+    await cloud.start();
     await profile.load();
     await Future.wait([
       accounts.load(profileId: profile.profile?.id ?? ''),
@@ -64,6 +89,9 @@ class AppDependencies {
   Future<void> warmUp() => ready;
 
   void dispose() {
+    accounts.removeListener(_onLocalChanged);
+    profile.removeListener(_onLocalChanged);
+    cloud.dispose();
     accounts.dispose();
     content.dispose();
     profile.dispose();

@@ -18,6 +18,9 @@ e restano sul telefono.
   in "Da restituire", con promemoria dopo 15 giorni.
 - **Contatti**: chi ha già ricevuto soldi da te resta in elenco, e con un tocco
   presti di nuovo senza riscrivere il nome.
+- **Account**: accedendo con l'account Freebuff (email, Google, GitHub o
+  Apple) i dati si salvano sul server e si ritrovano su un altro telefono;
+  senza accesso restano solo sul dispositivo.
 - **Tessera Wallet**: `BuckMe.pkpass`, servita dal sito.
 
 ## Come è fatta
@@ -27,8 +30,14 @@ e restano sul telefono.
   profilo (`flutter.buckme.*`).
 - Un link di prestito è `#/prestito?d=<token base64url>`: contiene importo,
   nome e nota, quindi funziona anche senza server.
-- Il sito è servito da un Cloudflare Worker minimale (`site/worker.js`) che
-  restituisce gli asset e la tessera `.pkpass` con il MIME corretto.
+- Il sito è servito da un Cloudflare Worker (`site/worker.js`) che gestisce
+  l'accesso, l'API `/api/state`, gli asset e la tessera `.pkpass` con il MIME
+  corretto. Il sorgente sta in `server/worker.js` ed è impacchettato con
+  esbuild (`cd server && npm install && node build.mjs`).
+- Con l'accesso attivo i dati di questo telefono (profilo, risparmio, prestiti,
+  debiti, contatti) vengono salvati in D1 sotto l'utente della sessione; al
+  primo avvio su un altro telefono vengono scaricati. Le modifiche fatte offline
+  restano segnate e vengono inviate appena si torna online.
 
 ## Sviluppo
 
@@ -56,6 +65,7 @@ cartella è un artefatto di build e non sta nel repo).
 | `lib/shared/` | widget riusabili (card, bottoni, pannelli, campo importo) |
 | `web/` | icone, manifest PWA e pagina di avvio |
 | `assets/images/`, `assets/video/` | immagini e video usati dall'app |
+| `server/` | Worker: accesso, API dei dati (`/api/state`), build con esbuild |
 | `docs/` | analisi, flusso di navigazione, architettura |
 
 ## Note
