@@ -55,6 +55,9 @@ app.*.map.json
 *.[wW][eE][bB][mM]
 *.[mM][kK][vV]
 
+# ...ma i video che l'app usa sì
+!/assets/video/*.mp4
+
 # Build web pubblicata (artefatto, si rigenera con flutter build web)
 /site/web/
 
