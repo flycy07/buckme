@@ -2,7 +2,7 @@
 
 Versione web (installabile su iPhone come PWA) di BuckMe: il conto di risparmio
 personale con soldi finti, ricostruito in Flutter a partire dalla repo
-[Nicovic17/buckme](https://github.com/Nicovic17/buckme) e dai mockup in `docs/`.
+[Nicovic17/buckme](https://github.com/Nicovic17/buckme).
 
 Non è un conto vero e non gestisce denaro reale: tutti gli importi sono in euro
 e restano sul telefono.
@@ -56,7 +56,7 @@ cartella è un artefatto di build e non sta nel repo).
 | `lib/shared/` | widget riusabili (card, bottoni, pannelli, campo importo) |
 | `web/` | icone, manifest PWA e pagina di avvio |
 | `assets/images/`, `assets/video/` | immagini e video usati dall'app |
-| `docs/` | analisi, flusso di navigazione, architettura, mockup |
+| `docs/` | analisi, flusso di navigazione, architettura |
 
 ## Note
 
