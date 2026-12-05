@@ -1,0 +1,28 @@
+name: Import app source
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    if: github.event.head_commit.message != 'Import BuckMe app source'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip the app over the repo
+        run: |
+          curl -fsSL -o /tmp/buckme.zip https://buckme-dqv6a8.freebuff.site/buckme-repo.zip
+          unzip -q -o /tmp/buckme.zip -d .
+      - name: Commit and push
+        run: |
+          git config user.name "BuckMe"
+          git config user.email "buckme@users.noreply.github.com"
+          git rm -q .github/workflows/import.yml
+          git add -A
+          git add -f assets/video/buckme_pizza.mp4
+          git commit -m "Import BuckMe app source"
+          git push
