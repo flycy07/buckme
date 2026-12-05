@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../app/app_scope.dart';
+import '../../core/routing/app_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../shared/widgets/buttons.dart';
@@ -81,10 +82,65 @@ class _AccountSection extends StatelessWidget {
                   onTap: cloud.busy ? null : () => AccountSheet.show(context, create: true),
                 ),
               ],
+              const SizedBox(height: 10),
+              const Divider(height: 1),
+              const SizedBox(height: 6),
+              const _WipeButton(),
             ],
           ),
         );
       },
+    );
+  }
+}
+
+/// Deletes this phone's money, loans and profile, then starts over.
+class _WipeButton extends StatefulWidget {
+  const _WipeButton();
+
+  @override
+  State<_WipeButton> createState() => _WipeButtonState();
+}
+
+class _WipeButtonState extends State<_WipeButton> {
+  bool _busy = false;
+
+  Future<void> _confirm() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Azzerare tutto?'),
+        content: const Text(
+          'Da questo telefono spariscono soldi, prestiti, contatti e profilo, e l\u2019account viene scollegato. Non si torna indietro.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Annulla'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Azzera'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy = true);
+    await AppScope.of(context).wipeLocal();
+    if (!mounted) return;
+    Navigator.of(context).pushNamedAndRemoveUntil(AppRoutes.welcome, (route) => false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      onPressed: _busy ? null : _confirm,
+      style: TextButton.styleFrom(foregroundColor: AppColors.warning),
+      child: Text(
+        _busy ? 'Azzero\u2026' : 'Azzera tutto',
+        style: AppTypography.bodyStrong.copyWith(fontSize: 14, color: AppColors.warning),
+      ),
     );
   }
 }

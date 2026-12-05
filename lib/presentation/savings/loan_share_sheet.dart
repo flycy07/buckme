@@ -13,7 +13,7 @@ import '../../shared/widgets/sheets.dart';
 import '../../shared/widgets/surfaces.dart';
 
 /// Shows the link that lets the borrower see the loan: it can be sent through
-/// the phone's share sheet (WhatsApp, Messaggi, Mail…) or by email from BuckMe.
+/// the phone's share sheet (WhatsApp, Messaggi, Mail…).
 /// The loan stays saved in the app either way.
 class LoanShareSheet extends StatefulWidget {
   const LoanShareSheet({super.key, required this.loan});
@@ -28,19 +28,7 @@ class LoanShareSheet extends StatefulWidget {
 }
 
 class _LoanShareSheetState extends State<LoanShareSheet> {
-  final _email = TextEditingController();
-  bool _emailOpen = false;
-  bool _sending = false;
-  String? _error;
-  String? _sentTo;
-
   Loan get loan => widget.loan;
-
-  @override
-  void dispose() {
-    _email.dispose();
-    super.dispose();
-  }
 
   void _toast(String message) {
     if (!mounted) return;
@@ -69,35 +57,10 @@ class _LoanShareSheetState extends State<LoanShareSheet> {
     if (!shared) await _copy(link);
   }
 
-  Future<void> _sendByEmail(String link) async {
-    FocusScope.of(context).unfocus();
-    final cloud = AppScope.of(context).cloud;
-    final to = _email.text.trim();
-    setState(() {
-      _sending = true;
-      _error = null;
-    });
-    final result = await cloud.sendLoanReceipt(
-      to: to,
-      person: loan.person,
-      amount: loan.amount,
-      link: link,
-      note: loan.note,
-    );
-    if (!mounted) return;
-    setState(() {
-      _sending = false;
-      _error = result.error;
-      _sentTo = result.ok ? to : null;
-    });
-    if (result.ok) _toast('Ricevuta inviata a $to');
-  }
-
   @override
   Widget build(BuildContext context) {
     final lender = AppScope.of(context).profile.name;
     final link = LoanLink.urlFor(loan, lender: lender);
-    final canSendEmail = _email.text.contains('@') && _email.text.contains('.') && !_sending;
 
     return ActionSheet(
       children: [
@@ -136,62 +99,6 @@ class _LoanShareSheetState extends State<LoanShareSheet> {
           leading: const Icon(Icons.ios_share_rounded, size: 18, color: Colors.white),
           onTap: () => _send(link),
         ),
-        if (!_emailOpen)
-          AppButton(
-            label: 'Invia per email',
-            onTap: () => setState(() => _emailOpen = true),
-          )
-        else ...[
-          TextField(
-            controller: _email,
-            onChanged: (_) => setState(() {}),
-            keyboardType: TextInputType.emailAddress,
-            autocorrect: false,
-            enableSuggestions: false,
-            style: AppTypography.body,
-            cursorColor: AppColors.primary,
-            decoration: InputDecoration(
-              hintText: 'Email di ${loan.person}',
-              hintStyle: AppTypography.bodySecondary,
-              prefixIcon: const Icon(Icons.mail_outline_rounded, color: AppColors.textSecondary),
-              filled: true,
-              fillColor: AppColors.surface,
-              contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.buttonBorder),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.buttonBorder),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.primary, width: 1.4),
-              ),
-            ),
-          ),
-          if (_error != null)
-            Text(
-              _error!,
-              textAlign: TextAlign.center,
-              style: AppTypography.bodySecondary.copyWith(fontSize: 13, color: AppColors.warning),
-            ),
-          if (_sentTo != null)
-            Text(
-              'Ricevuta inviata a $_sentTo',
-              textAlign: TextAlign.center,
-              style: AppTypography.bodySecondary.copyWith(
-                fontSize: 13,
-                color: AppColors.primary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          AppButton.primary(
-            label: _sending ? 'Invio\u2026' : 'Invia la ricevuta',
-            onTap: canSendEmail ? () => _sendByEmail(link) : null,
-          ),
-        ],
         AppButton(
           label: 'Copia link',
           onTap: () => _copy(link),

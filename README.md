@@ -44,10 +44,10 @@ e restano sul telefono.
 - Le password sono salvate solo come hash (PBKDF2-SHA256, sale diverso per
   ognuno); la sessione è un token casuale in un cookie HttpOnly che dura 180
   giorni. Le scritture sono accettate solo dall'origine del sito.
-- Le email (codice di accesso e ricevute dei prestiti) partono con Brevo: al
-  Worker servono `BREVO_API_KEY` e `MAIL_FROM` (l'indirizzo mittente verificato
-  su Brevo). Senza queste due variabili il codice via email non parte e l'app
-  lo dice, lasciando disponibili la password e la condivisione del link.
+- L'accesso è con email e password; alla registrazione l'app mostra un codice
+  di recupero, l'unico modo per rientrare se la password viene dimenticata.
+  L'app non invia email: il link dei prestiti si condivide con il foglio di
+  condivisione del telefono o si copia.
 
 ## Sviluppo
 

@@ -92,13 +92,6 @@ async function ensureSchema(db) {
       data TEXT NOT NULL,
       updated_at INTEGER NOT NULL
     )`,
-    `CREATE TABLE IF NOT EXISTS login_codes (
-      email TEXT PRIMARY KEY,
-      code_hash TEXT NOT NULL,
-      expires_at INTEGER NOT NULL,
-      sent_at INTEGER NOT NULL,
-      attempts INTEGER NOT NULL
-    )`,
   ];
   for (const statement of statements) await db.prepare(statement).run();
   schemaReady = true;
@@ -134,29 +127,6 @@ const newRecoveryCode = () => randomToken(6).toUpperCase().match(/.{4}/g).join('
 
 /** Six digits, easy to copy from an email on the phone. */
 const newLoginCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000);
-
-/// Sends one plain email through Brevo. Without the key the app says so
-/// instead of pretending the message left.
-async function sendMail(env, { to, subject, text }) {
-  const key = env.BREVO_API_KEY;
-  const from = env.MAIL_FROM;
-  if (!key || !from) return { ok: false, reason: 'unconfigured' };
-  try {
-    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: { 'api-key': key, 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({
-        sender: { email: from, name: env.MAIL_FROM_NAME || 'BuckMe' },
-        to: [{ email: to }],
-        subject,
-        textContent: text,
-      }),
-    });
-    return { ok: response.ok, reason: response.ok ? null : `provider ${response.status}` };
-  } catch (_) {
-    return { ok: false, reason: 'network' };
-  }
-}
 
 async function readJson(request) {
   const body = await request.json().catch(() => null);
@@ -262,140 +232,6 @@ async function api(request, env, url) {
     return json({ user: { email: account.email }, recoveryCode }, 200, {
       'set-cookie': sessionCookie(token),
     });
-  }
-
-  if (path === '/api/code' && method === 'POST') {
-    if (!sameOrigin(request, env)) return new Response(null, { status: 403 });
-    const body = await readJson(request);
-    const email = normalizeEmail(body?.email);
-    if (!looksLikeEmail(email)) return json({ error: 'Scrivi un\u2019email valida' }, 400);
-
-    const now = Date.now();
-    const previous = await env.DB.prepare('SELECT sent_at FROM login_codes WHERE email = ?')
-      .bind(email)
-      .first();
-    if (previous && now - previous.sent_at < 60000) {
-      return json({ error: 'Aspetta un minuto prima di chiedere un altro codice' }, 429);
-    }
-
-    const code = newLoginCode();
-    await env.DB.prepare(
-      'INSERT INTO login_codes (email, code_hash, expires_at, sent_at, attempts) VALUES (?, ?, ?, ?, 0) ' +
-        'ON CONFLICT(email) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, ' +
-        'sent_at = excluded.sent_at, attempts = 0',
-    )
-      .bind(email, await sha256(`${email}:${code}`), now + 10 * 60 * 1000, now)
-      .run();
-
-    const mail = await sendMail(env, {
-      to: email,
-      subject: 'Il tuo codice BuckMe',
-      text:
-        `Il tuo codice per entrare in BuckMe \u00e8 ${code}.\n\n` +
-        'Vale per 10 minuti. Se non hai chiesto tu il codice, ignora questo messaggio.\n',
-    });
-    if (!mail.ok) {
-      return json(
-        {
-          error:
-            mail.reason === 'unconfigured'
-              ? 'Le email non sono ancora configurate: per ora entra con la password'
-              : 'Non riesco a mandare l\u2019email, riprova tra poco',
-        },
-        503,
-      );
-    }
-    return json({ ok: true });
-  }
-
-  if (path === '/api/code-verify' && method === 'POST') {
-    if (!sameOrigin(request, env)) return new Response(null, { status: 403 });
-    const body = await readJson(request);
-    const email = normalizeEmail(body?.email);
-    const code = typeof body?.code === 'string' ? body.code.replace(/\s/g, '') : '';
-    const row = await env.DB.prepare(
-      'SELECT code_hash, expires_at, attempts FROM login_codes WHERE email = ?',
-    )
-      .bind(email)
-      .first();
-    if (!row || row.expires_at < Date.now() || row.attempts >= 5) {
-      return json({ error: 'Codice scaduto: chiedine un altro' }, 401);
-    }
-    await env.DB.prepare('UPDATE login_codes SET attempts = attempts + 1 WHERE email = ?')
-      .bind(email)
-      .run();
-    if ((await sha256(`${email}:${code}`)) !== row.code_hash) {
-      return json({ error: 'Codice non giusto' }, 401);
-    }
-
-    await env.DB.prepare('DELETE FROM login_codes WHERE email = ?').bind(email).run();
-
-    let account = await env.DB.prepare('SELECT id, email FROM accounts WHERE email = ?')
-      .bind(email)
-      .first();
-    if (!account) {
-      const id = randomToken(8);
-      const salt = toB64(randomBytes(16));
-      const recoverySalt = toB64(randomBytes(16));
-      await env.DB.prepare(
-        'INSERT INTO accounts (id, email, pass_hash, salt, recovery_hash, recovery_salt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      )
-        .bind(
-          id,
-          email,
-          await hashPassword(randomToken(24), salt),
-          salt,
-          await hashPassword(randomToken(24), recoverySalt),
-          recoverySalt,
-          Date.now(),
-        )
-        .run();
-      account = { id, email };
-    }
-
-    const token = await startSession(env, account.id);
-    return json({ user: { email: account.email } }, 200, { 'set-cookie': sessionCookie(token) });
-  }
-
-  if (path === '/api/loan-email' && method === 'POST') {
-    if (!sameOrigin(request, env)) return new Response(null, { status: 403 });
-    const account = await currentAccount(request, env);
-    if (!account) return json({ error: 'signin' }, 401);
-    const body = await readJson(request);
-    const to = normalizeEmail(body?.to);
-    const person = typeof body?.person === 'string' ? body.person.trim() : '';
-    const amount = Number(body?.amount) || 0;
-    const link = typeof body?.link === 'string' ? body.link.trim() : '';
-    const note = typeof body?.note === 'string' ? body.note.trim() : '';
-    if (!looksLikeEmail(to)) return json({ error: 'Scrivi l\u2019email giusta di chi riceve' }, 400);
-    if (!link.startsWith('https://')) return json({ error: 'Link del prestito non valido' }, 400);
-
-    const euro = new Intl.NumberFormat('it-IT').format(amount);
-    const text =
-      `Ciao${person ? ` ${person}` : ''},\n\n` +
-      `${account.email} ti ha prestato ${euro} \u20ac su BuckMe.\n` +
-      (note ? `Nota: ${note}\n` : '') +
-      `\nQui trovi il prestito: ${link}\n\n` +
-      'Se hai BuckMe lo vedi nel tuo profilo come somma da restituire, altrimenti ' +
-      'lo apri in sola lettura.\n';
-
-    const mail = await sendMail(env, {
-      to,
-      subject: `Ricevuta di prestito BuckMe: ${euro} \u20ac`,
-      text,
-    });
-    if (!mail.ok) {
-      return json(
-        {
-          error:
-            mail.reason === 'unconfigured'
-              ? 'Le email non sono ancora configurate: usa il link o la condivisione del telefono'
-              : 'Non riesco a mandare l\u2019email, riprova tra poco',
-        },
-        503,
-      );
-    }
-    return json({ ok: true });
   }
 
   if (path === '/api/state') {

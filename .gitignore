@@ -67,3 +67,4 @@ app.*.map.json
 # Dipendenze e bundle del server (site/worker.js si rigenera con node build.mjs)
 /server/node_modules/
 /server/package-lock.json
+.secrets/

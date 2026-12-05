@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../app/app_scope.dart';
 import '../../core/theme/app_colors.dart';
@@ -7,9 +6,10 @@ import '../../core/theme/app_typography.dart';
 import '../../shared/widgets/buttons.dart';
 import '../../shared/widgets/sheets.dart';
 
-enum _Step { codeEmail, codeCode, password, signup, recover }
+enum _Step { password, signup, recover }
 
-/// Sign in with a code sent by email, or with the password.
+/// Sign in with email and password; the recovery code brings the account back
+/// if the password is lost.
 class AccountSheet extends StatefulWidget {
   const AccountSheet({super.key, this.create = false});
 
@@ -28,8 +28,7 @@ class _AccountSheetState extends State<AccountSheet> {
   final _password = TextEditingController();
   final _code = TextEditingController();
 
-  late _Step _step = widget.create ? _Step.signup : _Step.codeEmail;
-  String? _sentTo;
+  late _Step _step = widget.create ? _Step.signup : _Step.password;
   bool _showPassword = false;
   bool _saving = false;
   String? _error;
@@ -49,10 +48,6 @@ class _AccountSheetState extends State<AccountSheet> {
   bool get _canSend {
     if (_saving) return false;
     switch (_step) {
-      case _Step.codeEmail:
-        return _validEmail;
-      case _Step.codeCode:
-        return _code.text.trim().length >= 6;
       case _Step.password:
         return _validEmail && _password.text.isNotEmpty;
       case _Step.signup:
@@ -60,43 +55,6 @@ class _AccountSheetState extends State<AccountSheet> {
       case _Step.recover:
         return _validEmail && _code.text.trim().isNotEmpty && _validPassword;
     }
-  }
-
-  Future<void> _askCode() async {
-    FocusScope.of(context).unfocus();
-    final cloud = AppScope.of(context).cloud;
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    final email = _email.text.trim();
-    final result = await cloud.requestCode(email);
-    if (!mounted) return;
-    setState(() {
-      _saving = false;
-      _error = result.error;
-      if (result.ok) {
-        _sentTo = email;
-        _step = _Step.codeCode;
-        _code.clear();
-      }
-    });
-  }
-
-  Future<void> _enterWithCode() async {
-    FocusScope.of(context).unfocus();
-    final cloud = AppScope.of(context).cloud;
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    final outcome = await cloud.verifyCode(_sentTo ?? _email.text.trim(), _code.text.trim());
-    if (!mounted) return;
-    setState(() {
-      _saving = false;
-      _error = outcome.error;
-    });
-    if (outcome.ok) _done('Account collegato: ${outcome.user?.label}');
   }
 
   Future<void> _sendWithPassword() async {
@@ -136,20 +94,12 @@ class _AccountSheetState extends State<AccountSheet> {
     if (_recoveryCode != null) return _recoveryView(_recoveryCode!);
 
     final (title, subtitle) = switch (_step) {
-      _Step.codeEmail => (
-          'Accedi a BuckMe',
-          'Ti mandiamo un codice via email: niente password da ricordare.',
-        ),
-      _Step.codeCode => (
-          'Inserisci il codice',
-          'L\u2019abbiamo mandato a ${_sentTo ?? 'la tua email'}. Vale 10 minuti.',
-        ),
       _Step.password => (
-          'Accedi con la password',
+          'Accedi a BuckMe',
           'I soldi, i prestiti e i contatti tornano su questo telefono.',
         ),
       _Step.signup => (
-          'Crea un account con password',
+          'Crea un account',
           'I dati di questo telefono diventano il primo salvataggio del tuo account.',
         ),
       _Step.recover => (
@@ -163,23 +113,13 @@ class _AccountSheetState extends State<AccountSheet> {
         Text(title, textAlign: TextAlign.center, style: AppTypography.navTitle),
         const SizedBox(height: 2),
         Text(subtitle, textAlign: TextAlign.center, style: AppTypography.bodySecondary),
-        if (_step != _Step.codeCode)
-          _Field(
-            controller: _email,
-            hint: 'La tua email',
-            icon: Icons.mail_outline_rounded,
-            keyboardType: TextInputType.emailAddress,
-            onChanged: () => setState(() {}),
-          ),
-        if (_step == _Step.codeCode)
-          _Field(
-            controller: _code,
-            hint: 'Codice di 6 cifre',
-            icon: Icons.pin_outlined,
-            keyboardType: TextInputType.number,
-            formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-            onChanged: () => setState(() {}),
-          ),
+        _Field(
+          controller: _email,
+          hint: 'La tua email',
+          icon: Icons.mail_outline_rounded,
+          keyboardType: TextInputType.emailAddress,
+          onChanged: () => setState(() {}),
+        ),
         if (_step == _Step.recover)
           _Field(
             controller: _code,
@@ -188,25 +128,23 @@ class _AccountSheetState extends State<AccountSheet> {
             capitalization: TextCapitalization.characters,
             onChanged: () => setState(() {}),
           ),
-        if (_step == _Step.password || _step == _Step.signup || _step == _Step.recover) ...[
-          _Field(
-            controller: _password,
-            hint: _step == _Step.recover ? 'Nuova password (min. 8)' : 'Password (min. 8)',
-            icon: Icons.lock_outline_rounded,
-            obscure: !_showPassword,
-            onChanged: () => setState(() {}),
-          ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: () => setState(() => _showPassword = !_showPassword),
-              child: Text(
-                _showPassword ? 'Nascondi la password' : 'Mostra la password',
-                style: AppTypography.bodySecondary.copyWith(fontSize: 13, color: AppColors.primary),
-              ),
+        _Field(
+          controller: _password,
+          hint: _step == _Step.recover ? 'Nuova password (min. 8)' : 'Password (min. 8)',
+          icon: Icons.lock_outline_rounded,
+          obscure: !_showPassword,
+          onChanged: () => setState(() {}),
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: () => setState(() => _showPassword = !_showPassword),
+            child: Text(
+              _showPassword ? 'Nascondi la password' : 'Mostra la password',
+              style: AppTypography.bodySecondary.copyWith(fontSize: 13, color: AppColors.primary),
             ),
           ),
-        ],
+        ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -220,27 +158,19 @@ class _AccountSheetState extends State<AccountSheet> {
           label: _saving
               ? 'Un attimo\u2026'
               : switch (_step) {
-                  _Step.codeEmail => 'Mandami il codice',
-                  _Step.codeCode => 'Entra',
                   _Step.password => 'Accedi',
                   _Step.signup => 'Crea account',
                   _Step.recover => 'Imposta la password',
                 },
-          onTap: !_canSend
-              ? null
-              : switch (_step) {
-                  _Step.codeEmail => _askCode,
-                  _Step.codeCode => _enterWithCode,
-                  _ => _sendWithPassword,
-                },
+          onTap: _canSend ? _sendWithPassword : null,
         ),
-        ..._links(context),
+        ..._links(),
         AppButton(label: 'Chiudi', onTap: () => Navigator.of(context).pop()),
       ],
     );
   }
 
-  List<Widget> _links(BuildContext context) {
+  List<Widget> _links() {
     final link = TextStyle(fontSize: 13, color: AppColors.primary, fontWeight: FontWeight.w600);
     Widget go(String label, _Step step) => TextButton(
           onPressed: _saving
@@ -254,21 +184,10 @@ class _AccountSheetState extends State<AccountSheet> {
         );
 
     return switch (_step) {
-      _Step.codeEmail => [go('Uso la password', _Step.password)],
-      _Step.codeCode => [
-          TextButton(
-            onPressed: _saving
-                ? null
-                : () {
-                    setState(() {
-                      _step = _Step.codeEmail;
-                      _error = null;
-                    });
-                  },
-            child: Text('Cambia email o rimanda il codice', style: link),
-          ),
+      _Step.password => [
+          go('Crea un account', _Step.signup),
+          go('Ho dimenticato la password', _Step.recover),
         ],
-      _Step.password => [go('Preferisco il codice via email', _Step.codeEmail)],
       _Step.signup => [go('Ho già un account', _Step.password)],
       _Step.recover => [go('Torna all\u2019accesso', _Step.password)],
     };
@@ -312,7 +231,6 @@ class _Field extends StatelessWidget {
     required this.onChanged,
     this.keyboardType,
     this.obscure = false,
-    this.formatters,
     this.capitalization = TextCapitalization.none,
   });
 
@@ -322,7 +240,6 @@ class _Field extends StatelessWidget {
   final VoidCallback onChanged;
   final TextInputType? keyboardType;
   final bool obscure;
-  final List<TextInputFormatter>? formatters;
   final TextCapitalization capitalization;
 
   @override
@@ -331,7 +248,6 @@ class _Field extends StatelessWidget {
       controller: controller,
       onChanged: (_) => onChanged(),
       keyboardType: keyboardType,
-      inputFormatters: formatters,
       obscureText: obscure,
       textCapitalization: capitalization,
       autocorrect: false,

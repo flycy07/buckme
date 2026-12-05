@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/datasources/banking_data_source.dart';
 import '../data/datasources/cloud_store.dart';
@@ -87,6 +88,21 @@ class AppDependencies {
   }
 
   Future<void> warmUp() => ready;
+
+  /// Deletes everything this phone saved under BuckMe and ends the session.
+  Future<void> wipeLocal() async {
+    try {
+      await cloud.signOut();
+    } catch (_) {
+      // Offline: the local copy still goes.
+    }
+    final prefs = await SharedPreferences.getInstance();
+    for (final key in prefs.getKeys().where((key) => key.startsWith('buckme.')).toList()) {
+      await prefs.remove(key);
+    }
+    await profile.load();
+    await accounts.load(profileId: '');
+  }
 
   void dispose() {
     accounts.removeListener(_onLocalChanged);

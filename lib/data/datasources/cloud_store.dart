@@ -101,68 +101,6 @@ class CloudStore {
     );
   }
 
-  /// Sends a six-digit code to the address: entering it signs in (or creates
-  /// the account the first time).
-  Future<SendResult> requestCode(String email) async {
-    final response = await http.post(
-      _endpoint('/api/code'),
-      headers: _jsonHeaders,
-      body: jsonEncode({'email': email}),
-    );
-    if (response.statusCode >= 200 && response.statusCode < 300) return const SendResult.ok();
-    return SendResult.failure(_errorOf(response));
-  }
-
-  /// Checks the code from the email and starts the session.
-  Future<AuthOutcome> verifyCode(String email, String code) async {
-    final response = await http.post(
-      _endpoint('/api/code-verify'),
-      headers: _jsonHeaders,
-      body: jsonEncode({'email': email, 'code': code}),
-    );
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      final payload = _payloadOf(response);
-      return AuthOutcome(
-        user: CloudUser(email: (payload?['user'] is Map ? payload!['user']['email'] as String? : null) ?? ''),
-      );
-    }
-    return AuthOutcome.failure(_errorOf(response));
-  }
-
-  /// Sends the loan receipt (amount and link) to the borrower's address.
-  Future<SendResult> sendLoanReceipt({
-    required String to,
-    required String person,
-    required int amount,
-    required String link,
-    required String note,
-  }) async {
-    final response = await http.post(
-      _endpoint('/api/loan-email'),
-      headers: _jsonHeaders,
-      body: jsonEncode({'to': to, 'person': person, 'amount': amount, 'link': link, 'note': note}),
-    );
-    if (response.statusCode >= 200 && response.statusCode < 300) return const SendResult.ok();
-    if (response.statusCode == 401) {
-      return const SendResult.failure('Per mandare la ricevuta devi prima accedere al tuo account');
-    }
-    return SendResult.failure(_errorOf(response));
-  }
-
-  Map? _payloadOf(http.Response response) {
-    try {
-      final decoded = jsonDecode(response.body);
-      return decoded is Map ? decoded : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  String _errorOf(http.Response response) {
-    final payload = _payloadOf(response);
-    return payload?['error'] as String? ?? 'Qualcosa non ha funzionato (${response.statusCode})';
-  }
-
   Future<AuthOutcome> signUp(String email, String password) =>
       _auth('/api/signup', {'email': email, 'password': password});
 
