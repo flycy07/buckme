@@ -13,16 +13,17 @@ e restano sul telefono.
 - **Risparmio** con obiettivo, livelli, movimenti e animazione del salvadanaio
   quando si mettono da parte i soldi.
 - **Prestiti**: si presta una somma a qualcuno, esce dal risparmio e resta in
-  corso finché non torna. Ogni prestito genera un link da mandare al debitore.
+  corso finché non torna. Ogni prestito genera un link da mandare al debitore,
+  con la condivisione del telefono o con una ricevuta via email.
 - **Debiti ricevuti**: chi apre un link su un telefono con BuckMe trova la somma
   in "Da restituire", con promemoria dopo 15 giorni.
 - **Contatti**: chi ha già ricevuto soldi da te resta in elenco, e con un tocco
   presti di nuovo senza riscrivere il nome.
-- **Account**: con un'email e una password i dati si salvano sul server e si
-  ritrovano su un altro telefono (anche partendo da zero, c'è "Ho già un
-  account" nella prima schermata). Alla registrazione viene mostrato un codice
-  di recupero: serve a rimettere la password se la dimentichi. Senza account i
-  dati restano sul dispositivo.
+- **Account**: si entra con un codice di 6 cifre inviato via email, così non
+  c'è nessuna password da ricordare; chi preferisce può comunque usare una
+  password (con codice di recupero per cambiarla). I dati si salvano sul server
+  e si ritrovano su un altro telefono, anche partendo da zero ("Ho già un
+  account" nella prima schermata). Senza account restano sul dispositivo.
 - **Tessera Wallet**: `BuckMe.pkpass`, servita dal sito.
 
 ## Come è fatta
@@ -43,6 +44,10 @@ e restano sul telefono.
 - Le password sono salvate solo come hash (PBKDF2-SHA256, sale diverso per
   ognuno); la sessione è un token casuale in un cookie HttpOnly che dura 180
   giorni. Le scritture sono accettate solo dall'origine del sito.
+- Le email (codice di accesso e ricevute dei prestiti) partono con Brevo: al
+  Worker servono `BREVO_API_KEY` e `MAIL_FROM` (l'indirizzo mittente verificato
+  su Brevo). Senza queste due variabili il codice via email non parte e l'app
+  lo dice, lasciando disponibili la password e la condivisione del link.
 
 ## Sviluppo
 

@@ -92,6 +92,38 @@ class CloudController extends ChangeNotifier {
     }
   }
 
+  /// Sends the loan receipt to the borrower's email from the account.
+  Future<SendResult> sendLoanReceipt({
+    required String to,
+    required String person,
+    required int amount,
+    required String link,
+    required String note,
+  }) =>
+      _store.sendLoanReceipt(to: to, person: person, amount: amount, link: link, note: note);
+
+  /// Asks the server to email a six-digit code to this address.
+  Future<SendResult> requestCode(String email) => _store.requestCode(email);
+
+  /// Signs in with the code that arrived by email (creates the account the
+  /// first time) and brings down its data.
+  Future<AuthOutcome> verifyCode(String email, String code) async {
+    busy = true;
+    _notify();
+    try {
+      final outcome = await _store.verifyCode(email, code);
+      if (!outcome.ok) return outcome;
+      user = outcome.user;
+      status = CloudStatus.signedIn;
+      error = null;
+      await _syncWithAccount(null);
+      return outcome;
+    } finally {
+      busy = false;
+      _notify();
+    }
+  }
+
   /// New password with the recovery code: the old one is replaced.
   Future<AuthOutcome> recover(String email, String recoveryCode, String password) async {
     busy = true;

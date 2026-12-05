@@ -54,7 +54,7 @@ class _AccountSection extends StatelessWidget {
               Text(
                 signedIn
                     ? 'Connesso come ${cloud.user?.label}. Soldi, prestiti e contatti si ritrovano anche su un altro telefono.'
-                    : 'Con un account (email e password) i tuoi soldi restano salvati anche se cambi telefono.',
+                    : 'Con un account (basta la tua email) i tuoi soldi restano salvati anche se cambi telefono.',
                 style: AppTypography.bodySecondary.copyWith(fontSize: 13),
               ),
               if (cloud.error != null) ...[
