@@ -9,6 +9,7 @@ import '../../core/theme/app_typography.dart';
 import '../../shared/widgets/buttons.dart';
 import '../../shared/widgets/profile_avatar.dart';
 import '../../shared/widgets/sheets.dart';
+import 'account_sheet.dart';
 
 /// Edit the profile shown in the Home header.
 /// Sign in once and the money follows the account on every phone.
@@ -53,7 +54,7 @@ class _AccountSection extends StatelessWidget {
               Text(
                 signedIn
                     ? 'Connesso come ${cloud.user?.label}. Soldi, prestiti e contatti si ritrovano anche su un altro telefono.'
-                    : 'Con un account i tuoi soldi restano salvati anche se cambi telefono o cancelli i dati del browser.',
+                    : 'Con un account (email e password) i tuoi soldi restano salvati anche se cambi telefono.',
                 style: AppTypography.bodySecondary.copyWith(fontSize: 13),
               ),
               if (cloud.error != null) ...[
@@ -69,11 +70,17 @@ class _AccountSection extends StatelessWidget {
                   label: 'Esci dall\u2019account',
                   onTap: cloud.busy ? null : cloud.signOut,
                 )
-              else
+              else ...[
                 AppButton.primary(
-                  label: cloud.busy ? 'Un attimo\u2026' : 'Accedi con email o Google',
-                  onTap: cloud.busy ? null : cloud.signIn,
+                  label: 'Accedi',
+                  onTap: cloud.busy ? null : () => AccountSheet.show(context),
                 ),
+                const SizedBox(height: 8),
+                AppButton(
+                  label: 'Crea un account',
+                  onTap: cloud.busy ? null : () => AccountSheet.show(context, create: true),
+                ),
+              ],
             ],
           ),
         );

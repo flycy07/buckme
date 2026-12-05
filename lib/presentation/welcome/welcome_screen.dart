@@ -8,6 +8,7 @@ import '../../core/routing/app_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../shared/widgets/buttons.dart';
+import '../profile/account_sheet.dart';
 import '../../shared/widgets/buckme_logo.dart';
 import '../../shared/widgets/profile_avatar.dart';
 import '../../shared/widgets/surfaces.dart';
@@ -78,6 +79,16 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     Navigator.of(context).pushReplacementNamed(AppRoutes.home);
   }
 
+  /// Already has an account (new phone): sign in and keep the saved money.
+  Future<void> _signIn() async {
+    final deps = AppScope.of(context);
+    await AccountSheet.show(context);
+    if (!mounted) return;
+    if (deps.cloud.signedIn && deps.profile.profile != null) {
+      Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final canStart = _name.text.trim().isNotEmpty;
@@ -138,8 +149,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       onTap: canStart ? _start : null,
                     ),
                     const SizedBox(height: 10),
+                    AppButton(
+                      label: 'Ho già un account',
+                      onTap: _saving ? null : _signIn,
+                    ),
+                    const SizedBox(height: 8),
                     Text(
-                      'Nome e foto restano su questo dispositivo.',
+                      'Senza account, nome e foto restano su questo telefono.',
                       textAlign: TextAlign.center,
                       style: AppTypography.bodySecondary.copyWith(fontSize: 13),
                     ),

@@ -18,9 +18,11 @@ e restano sul telefono.
   in "Da restituire", con promemoria dopo 15 giorni.
 - **Contatti**: chi ha già ricevuto soldi da te resta in elenco, e con un tocco
   presti di nuovo senza riscrivere il nome.
-- **Account**: accedendo con l'account Freebuff (email, Google, GitHub o
-  Apple) i dati si salvano sul server e si ritrovano su un altro telefono;
-  senza accesso restano solo sul dispositivo.
+- **Account**: con un'email e una password i dati si salvano sul server e si
+  ritrovano su un altro telefono (anche partendo da zero, c'è "Ho già un
+  account" nella prima schermata). Alla registrazione viene mostrato un codice
+  di recupero: serve a rimettere la password se la dimentichi. Senza account i
+  dati restano sul dispositivo.
 - **Tessera Wallet**: `BuckMe.pkpass`, servita dal sito.
 
 ## Come è fatta
@@ -38,6 +40,9 @@ e restano sul telefono.
   debiti, contatti) vengono salvati in D1 sotto l'utente della sessione; al
   primo avvio su un altro telefono vengono scaricati. Le modifiche fatte offline
   restano segnate e vengono inviate appena si torna online.
+- Le password sono salvate solo come hash (PBKDF2-SHA256, sale diverso per
+  ognuno); la sessione è un token casuale in un cookie HttpOnly che dura 180
+  giorni. Le scritture sono accettate solo dall'origine del sito.
 
 ## Sviluppo
 

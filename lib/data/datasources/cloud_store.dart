@@ -2,16 +2,14 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 
-/// The account signed in on this phone, as the server describes it.
+/// The account signed in on this phone.
 class CloudUser {
-  const CloudUser({required this.email, required this.name});
+  const CloudUser({required this.email});
 
   final String email;
-  final String name;
 
-  String get label => email.isNotEmpty ? email : (name.isNotEmpty ? name : 'il tuo account');
+  String get label => email.isEmpty ? 'il tuo account' : email;
 }
 
 /// Everything this phone has stored for the app, ready to travel.
@@ -22,6 +20,21 @@ class CloudSnapshot {
   final int updatedAt;
 
   bool get isEmpty => keys.isEmpty;
+}
+
+/// What the server said after sign in / sign up / password recovery.
+class AuthOutcome {
+  const AuthOutcome({this.user, this.recoveryCode, this.error});
+
+  const AuthOutcome.failure(String message) : user = null, recoveryCode = null, error = message;
+
+  final CloudUser? user;
+
+  /// Shown once, only after sign up or a password recovery.
+  final String? recoveryCode;
+  final String? error;
+
+  bool get ok => error == null && user != null;
 }
 
 class CloudSignInRequired implements Exception {
@@ -36,8 +49,9 @@ class CloudFailure implements Exception {
   String toString() => message;
 }
 
-/// Talks to `/api/state` on the site: the same data the app keeps on the
-/// device, saved under the signed-in account so another phone can get it.
+/// Talks to this site's account API: `/api/signup`, `/api/signin`,
+/// `/api/recover`, `/api/signout` and `/api/state`. The session lives in an
+/// HttpOnly cookie, so no token is ever kept in the browser storage.
 class CloudStore {
   /// Preferences belonging to the app (profile, savings, goal…).
   static const _prefix = 'buckme.';
@@ -46,13 +60,13 @@ class CloudStore {
   static const _syncedAt = 'buckme.sync.at';
   static const _dirty = 'buckme.sync.dirty';
 
-  Uri get _state => Uri.base.resolve('/api/state');
-
   static const _jsonHeaders = {'accept': 'application/json', 'content-type': 'application/json'};
+
+  Uri _endpoint(String path) => Uri.base.resolve(path);
 
   /// Reads the account's data; `signedIn` is false when there is no session.
   Future<CloudResult> fetch() async {
-    final response = await http.get(_state, headers: _jsonHeaders);
+    final response = await http.get(_endpoint('/api/state'), headers: _jsonHeaders);
     if (response.statusCode == 401) return const CloudResult.signedOut();
     if (response.statusCode != 200) {
       throw CloudFailure('Il server ha risposto ${response.statusCode}');
@@ -69,10 +83,7 @@ class CloudStore {
     }
     return CloudResult(
       signedIn: true,
-      user: CloudUser(
-        email: (user is Map ? user['email'] as String? : null) ?? '',
-        name: (user is Map ? user['name'] as String? : null) ?? '',
-      ),
+      user: CloudUser(email: (user is Map ? user['email'] as String? : null) ?? ''),
       snapshot: CloudSnapshot(
         keys: keys,
         updatedAt: (body['updatedAt'] as num?)?.toInt() ?? 0,
@@ -80,13 +91,57 @@ class CloudStore {
     );
   }
 
+  Future<AuthOutcome> signUp(String email, String password) =>
+      _auth('/api/signup', {'email': email, 'password': password});
+
+  Future<AuthOutcome> signIn(String email, String password) =>
+      _auth('/api/signin', {'email': email, 'password': password});
+
+  Future<AuthOutcome> recover(String email, String recoveryCode, String password) => _auth(
+        '/api/recover',
+        {'email': email, 'recoveryCode': recoveryCode, 'password': password},
+      );
+
+  Future<AuthOutcome> _auth(String path, Map<String, Object?> body) async {
+    final response = await http.post(
+      _endpoint(path),
+      headers: _jsonHeaders,
+      body: jsonEncode(body),
+    );
+    Map? payload;
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map) payload = decoded;
+    } catch (_) {
+      payload = null;
+    }
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return AuthOutcome(
+        user: CloudUser(email: (payload?['user'] is Map ? payload!['user']['email'] as String? : null) ?? ''),
+        recoveryCode: payload?['recoveryCode'] as String?,
+      );
+    }
+    final message = payload?['error'] as String? ?? 'Qualcosa non ha funzionato (${response.statusCode})';
+    return AuthOutcome.failure(message);
+  }
+
+  Future<void> signOut() async {
+    try {
+      await http.post(_endpoint('/api/signout'), headers: _jsonHeaders);
+    } catch (_) {
+      // Offline: the local copy stays, the session will be cleared on the server.
+    }
+  }
+
   /// Saves this phone's data under the account.
   Future<int> push() async {
     final state = await exportState();
     final response = await http.put(
-      _state,
+      _endpoint('/api/state'),
       headers: _jsonHeaders,
-      body: jsonEncode({'state': {'keys': state, 'app': 'buckme', 'version': 1}}),
+      body: jsonEncode({
+        'state': {'keys': state, 'app': 'buckme', 'version': 1},
+      }),
     );
     if (response.statusCode == 401) throw const CloudSignInRequired();
     if (response.statusCode != 200) {
@@ -145,22 +200,6 @@ class CloudStore {
   Future<void> markDirty() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_dirty, true);
-  }
-
-  /// Sends the person to the sign-in page, coming back to the app afterwards.
-  Future<void> openSignIn() async {
-    final target = Uri.base.resolve('/auth/freebuff/signin?returnTo=%2F');
-    await launchUrl(target, webOnlyWindowName: '_self');
-  }
-
-  /// Ends the session on the server, then reloads the app signed out.
-  Future<void> signOut() async {
-    try {
-      await http.post(Uri.base.resolve('/auth/freebuff/signout'));
-    } catch (_) {
-      // Reload anyway: the app will show the signed-out state.
-    }
-    await launchUrl(Uri.base.replace(fragment: ''), webOnlyWindowName: '_self');
   }
 }
 

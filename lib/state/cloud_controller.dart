@@ -45,19 +45,7 @@ class CloudController extends ChangeNotifier {
         return;
       }
       user = result.user;
-      final remote = result.snapshot;
-      final localData = await _store.hasLocalProfile();
-      final dirty = await _store.isDirty();
-
-      if (remote == null || remote.isEmpty) {
-        // Nothing saved yet: this phone becomes the account's data.
-        if (localData) await _pushNow();
-      } else if (dirty) {
-        // This phone has changes the account has not seen: they win.
-        await _pushNow();
-      } else {
-        await _applyRemote(remote);
-      }
+      await _syncWithAccount(result.snapshot);
       status = CloudStatus.signedIn;
     } catch (e) {
       error = _message(e);
@@ -68,7 +56,61 @@ class CloudController extends ChangeNotifier {
     }
   }
 
-  /// Saves the account's copy again (pull-to-refresh, or after signing in).
+  /// Creates the account and keeps this phone's data as its first copy.
+  Future<AuthOutcome> signUp(String email, String password) async {
+    busy = true;
+    _notify();
+    try {
+      final outcome = await _store.signUp(email, password);
+      if (!outcome.ok) return outcome;
+      user = outcome.user;
+      status = CloudStatus.signedIn;
+      error = null;
+      await _syncWithAccount(null);
+      return outcome;
+    } finally {
+      busy = false;
+      _notify();
+    }
+  }
+
+  /// Signs in and brings down the data saved under the account.
+  Future<AuthOutcome> signIn(String email, String password) async {
+    busy = true;
+    _notify();
+    try {
+      final outcome = await _store.signIn(email, password);
+      if (!outcome.ok) return outcome;
+      user = outcome.user;
+      status = CloudStatus.signedIn;
+      error = null;
+      await _syncWithAccount(null);
+      return outcome;
+    } finally {
+      busy = false;
+      _notify();
+    }
+  }
+
+  /// New password with the recovery code: the old one is replaced.
+  Future<AuthOutcome> recover(String email, String recoveryCode, String password) async {
+    busy = true;
+    _notify();
+    try {
+      final outcome = await _store.recover(email, recoveryCode, password);
+      if (!outcome.ok) return outcome;
+      user = outcome.user;
+      status = CloudStatus.signedIn;
+      error = null;
+      await _syncWithAccount(null);
+      return outcome;
+    } finally {
+      busy = false;
+      _notify();
+    }
+  }
+
+  /// Saves the account's copy again (pull, when another phone wrote).
   Future<void> refreshFromAccount() async {
     if (!signedIn) return;
     busy = true;
@@ -81,8 +123,7 @@ class CloudController extends ChangeNotifier {
         return;
       }
       user = result.user;
-      final remote = result.snapshot;
-      if (remote != null && !remote.isEmpty) await _applyRemote(remote);
+      await _syncWithAccount(result.snapshot);
       status = CloudStatus.signedIn;
       error = null;
     } catch (e) {
@@ -90,6 +131,23 @@ class CloudController extends ChangeNotifier {
     } finally {
       busy = false;
       _notify();
+    }
+  }
+
+  /// What to do with the account's copy and this phone's copy.
+  Future<void> _syncWithAccount(CloudSnapshot? snapshot) async {
+    final remote = snapshot ?? (await _store.fetch().then((r) => r.snapshot));
+    final localData = await _store.hasLocalProfile();
+    final dirty = await _store.isDirty();
+
+    if (remote == null || remote.isEmpty) {
+      // Nothing saved yet: this phone becomes the account's data.
+      if (localData) await _pushNow();
+    } else if (dirty) {
+      // This phone has changes the account has not seen: they win.
+      await _pushNow();
+    } else {
+      await _applyRemote(remote);
     }
   }
 
@@ -129,10 +187,13 @@ class CloudController extends ChangeNotifier {
     }
   }
 
-  Future<void> signIn() => _store.openSignIn();
-
+  /// Ends the session: the money stays on this phone, the server copy remains.
   Future<void> signOut() async {
     await _store.signOut();
+    status = CloudStatus.signedOut;
+    user = null;
+    error = null;
+    _notify();
   }
 
   String _message(Object e) {
