@@ -1,0 +1,126 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../../app/app_scope.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_typography.dart';
+import '../../shared/widgets/buttons.dart';
+import '../../shared/widgets/profile_avatar.dart';
+import '../../shared/widgets/sheets.dart';
+
+/// Edit the profile shown in the Home header.
+class ProfileSheet extends StatefulWidget {
+  const ProfileSheet({super.key});
+
+  static Future<void> show(BuildContext context) =>
+      showAppSheet<void>(context, builder: (_) => const ProfileSheet());
+
+  @override
+  State<ProfileSheet> createState() => _ProfileSheetState();
+}
+
+class _ProfileSheetState extends State<ProfileSheet> {
+  final _picker = ImagePicker();
+  late final TextEditingController _name;
+  Uint8List? _photo;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final profile = AppScope.of(context).profile.profile;
+    _name = TextEditingController(text: profile?.name ?? '');
+    _photo = profile?.photoBytes;
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickPhoto() async {
+    try {
+      final file = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 720,
+        maxHeight: 720,
+        imageQuality: 85,
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      setState(() => _photo = bytes);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text('Non riesco ad aprire le foto'),
+        ));
+    }
+  }
+
+  Future<void> _save() async {
+    FocusScope.of(context).unfocus();
+    setState(() => _saving = true);
+    await AppScope.of(context).profile.save(_name.text, _photo);
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canSave = _name.text.trim().isNotEmpty;
+    return ActionSheet(
+      children: [
+        Text('Il tuo profilo', textAlign: TextAlign.center, style: AppTypography.navTitle),
+        const SizedBox(height: 2),
+        Center(
+          child: ProfileAvatar(
+            name: _name.text,
+            photo: _photo,
+            size: 88,
+            showCameraBadge: true,
+            onTap: _pickPhoto,
+          ),
+        ),
+        TextField(
+          controller: _name,
+          onChanged: (_) => setState(() {}),
+          textCapitalization: TextCapitalization.words,
+          style: AppTypography.body.copyWith(fontSize: 17),
+          cursorColor: AppColors.primary,
+          decoration: InputDecoration(
+            hintText: 'Il tuo nome',
+            hintStyle: AppTypography.bodySecondary,
+            prefixIcon: const Icon(Icons.person_outline_rounded, color: AppColors.textSecondary),
+            filled: true,
+            fillColor: AppColors.surface,
+            contentPadding: const EdgeInsets.symmetric(vertical: 14),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.buttonBorder),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.buttonBorder),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.primary, width: 1.4),
+            ),
+          ),
+        ),
+        AppButton.primary(
+          label: 'Salva',
+          loading: _saving,
+          onTap: canSave ? _save : null,
+        ),
+        AppButton(label: 'Annulla', onTap: () => Navigator.of(context).pop()),
+      ],
+    );
+  }
+}

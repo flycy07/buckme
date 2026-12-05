@@ -1,0 +1,29 @@
+name: buckme
+description: "BuckMe – app dimostrativa Android e iOS."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  google_fonts: ^9.0.0
+  image_picker: ^1.2.4
+  shared_preferences: ^2.5.6
+  url_launcher: ^6.3.3
+  video_player: ^2.14.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  # Only app assets are bundled; the reference photos in assets/ are not.
+  assets:
+    - assets/images/
+    - assets/video/
