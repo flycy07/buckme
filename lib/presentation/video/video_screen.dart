@@ -1,25 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
-import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
-import '../../shared/widgets/buttons.dart';
 
 /// "Video del conto di risparmio per famiglie" (8003).
 ///
-/// Plays the bundled MP4 (assets/video/buckme_pizza.mp4) instead of embedding
-/// a player from the web: the video lives inside the app download.
+/// Plays the bundled MP4 (assets/video/buckme_conto.mp4) a tutto schermo: the
+/// video fills the display edge to edge, with only a close button and the
+/// progress bar drawn on top of it.
 class VideoScreen extends StatefulWidget {
   const VideoScreen({super.key});
 
-  static const asset = 'assets/video/buckme_pizza.mp4';
-
-  /// Same video online, used only if the bundled file cannot be decoded.
-  static final Uri fallbackUrl =
-      Uri.parse('https://www.youtube.com/watch?v=zg4Dh8iN_j8');
+  static const asset = 'assets/video/buckme_conto.mp4';
 
   @override
   State<VideoScreen> createState() => _VideoScreenState();
@@ -30,6 +23,7 @@ class _VideoScreenState extends State<VideoScreen> {
   bool _ready = false;
   bool _failed = false;
   bool _playing = false;
+  bool _ended = false;
 
   @override
   void initState() {
@@ -46,8 +40,17 @@ class _VideoScreenState extends State<VideoScreen> {
   }
 
   void _onValue() {
-    final playing = _controller.value.isPlaying;
-    if (playing != _playing) setState(() => _playing = playing);
+    if (!_ready) return;
+    final value = _controller.value;
+    final ended = value.duration > Duration.zero &&
+        value.position >= value.duration &&
+        !value.isPlaying;
+    if (value.isPlaying != _playing || ended != _ended) {
+      setState(() {
+        _playing = value.isPlaying;
+        _ended = ended;
+      });
+    }
   }
 
   void _togglePlay() {
@@ -55,9 +58,7 @@ class _VideoScreenState extends State<VideoScreen> {
     if (_controller.value.isPlaying) {
       _controller.pause();
     } else {
-      if (_controller.value.position >= _controller.value.duration) {
-        _controller.seekTo(Duration.zero);
-      }
+      if (_ended) _controller.seekTo(Duration.zero);
       _controller.play();
     }
   }
@@ -71,103 +72,114 @@ class _VideoScreenState extends State<VideoScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final ratio = _ready && _controller.value.aspectRatio > 0
-        ? _controller.value.aspectRatio
-        : 16 / 9;
+    final size = _controller.value.size;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: AppTheme.lightOverlay,
+      value: SystemUiOverlayStyle.light,
       child: Scaffold(
-        backgroundColor: AppColors.surface,
-        body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 24, 0),
-                child: Text(
-                  'Video del conto di risparmio per famiglie',
-                  style: AppTypography.cardTitle.copyWith(fontSize: 21),
+        backgroundColor: Colors.black,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (_ready && size.width > 0 && size.height > 0)
+              FittedBox(
+                fit: BoxFit.cover,
+                clipBehavior: Clip.hardEdge,
+                child: SizedBox(
+                  width: size.width,
+                  height: size.height,
+                  child: VideoPlayer(_controller),
                 ),
               ),
-              const SizedBox(height: 18),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: AspectRatio(
-                    aspectRatio: ratio,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _togglePlay,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (_ready)
-                            FittedBox(
-                              fit: BoxFit.cover,
-                              child: SizedBox(
-                                width: _controller.value.size.width,
-                                height: _controller.value.size.height,
-                                child: VideoPlayer(_controller),
-                              ),
-                            )
-                          else
-                            const ColoredBox(color: AppColors.videoTrack),
-                          if (!_playing) _PlayBadge(loading: !_ready && !_failed),
-                          if (_ready)
-                            Align(
-                              alignment: Alignment.bottomCenter,
-                              child: VideoProgressIndicator(
-                                _controller,
-                                allowScrubbing: true,
-                                padding: const EdgeInsets.only(bottom: 8),
-                                colors: const VideoProgressColors(
-                                  playedColor: AppColors.videoPlayhead,
-                                  bufferedColor: AppColors.cloud,
-                                  backgroundColor: AppColors.videoTrack,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _togglePlay,
+              child: const SizedBox.expand(),
+            ),
+            if (!_playing && !_failed)
+              _PlayBadge(loading: !_ready, ended: _ended),
+            if (_failed) const _Failure(),
+            // Top scrim keeps the title readable over bright frames.
+            IgnorePointer(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Container(
+                  height: 140,
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xB3000000), Color(0x00000000)],
                     ),
                   ),
                 ),
               ),
-              const Spacer(),
-              if (_failed)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                  child: TextButton(
-                    onPressed: () async {
-                      try {
-                        await launchUrl(
-                          VideoScreen.fallbackUrl,
-                          mode: LaunchMode.externalApplication,
-                        );
-                      } catch (_) {
-                        // Nothing can open the link either.
-                      }
-                    },
-                    child: Text(
-                      'Il video non si carica. Tocca qui per vederlo online.',
-                      textAlign: TextAlign.center,
-                      style: AppTypography.bodySecondary.copyWith(
-                        fontSize: 13,
-                        decoration: TextDecoration.underline,
+            ),
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  child: Row(
+                    children: [
+                      _CloseButton(onTap: () => Navigator.of(context).maybePop()),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Video del conto di risparmio per famiglie',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.cardTitle.copyWith(
+                            fontSize: 16,
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (_ready)
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: SafeArea(
+                  top: false,
+                  child: VideoProgressIndicator(
+                    _controller,
+                    allowScrubbing: true,
+                    padding: const EdgeInsets.only(bottom: 4),
+                    colors: const VideoProgressColors(
+                      playedColor: Color(0xFFE0307A),
+                      bufferedColor: Colors.white38,
+                      backgroundColor: Colors.white24,
                     ),
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
-                child: AppButton.primary(
-                  label: 'OK',
-                  onTap: () => Navigator.of(context).maybePop(),
-                ),
               ),
-            ],
-          ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CloseButton extends StatelessWidget {
+  const _CloseButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.black.withValues(alpha: 0.45),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: const SizedBox(
+          width: 42,
+          height: 42,
+          child: Icon(Icons.close_rounded, size: 22, color: Colors.white),
         ),
       ),
     );
@@ -175,29 +187,54 @@ class _VideoScreenState extends State<VideoScreen> {
 }
 
 class _PlayBadge extends StatelessWidget {
-  const _PlayBadge({required this.loading});
+  const _PlayBadge({required this.loading, required this.ended});
 
   final bool loading;
+  final bool ended;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Center(
+        child: Container(
+          width: 72,
+          height: 72,
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.45),
+            shape: BoxShape.circle,
+          ),
+          child: loading
+              ? const Padding(
+                  padding: EdgeInsets.all(22),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    valueColor: AlwaysStoppedAnimation(Colors.white),
+                  ),
+                )
+              : Icon(
+                  ended ? Icons.replay_rounded : Icons.play_arrow_rounded,
+                  size: 40,
+                  color: Colors.white,
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Failure extends StatelessWidget {
+  const _Failure();
 
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Container(
-        width: 64,
-        height: 64,
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.45),
-          shape: BoxShape.circle,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Text(
+          'Il video non si carica. Riprova tra un momento.',
+          textAlign: TextAlign.center,
+          style: AppTypography.bodySecondary.copyWith(color: Colors.white70),
         ),
-        child: loading
-            ? const Padding(
-                padding: EdgeInsets.all(20),
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation(Colors.white),
-                ),
-              )
-            : const Icon(Icons.play_arrow_rounded, size: 38, color: Colors.white),
       ),
     );
   }
