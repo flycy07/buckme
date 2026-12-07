@@ -7,6 +7,8 @@ import '../../app/app_scope.dart';
 import '../../core/routing/app_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../services/notification_service.dart';
+import '../../services/notification_text.dart';
 import '../../shared/widgets/buttons.dart';
 import '../../shared/widgets/profile_avatar.dart';
 import '../../shared/widgets/sheets.dart';
@@ -145,6 +147,168 @@ class _WipeButtonState extends State<_WipeButton> {
   }
 }
 
+/// Notification on the lock screen with the balance and the money still to
+/// return. The app draws it itself: no server, no cost.
+class _NotificationsSection extends StatefulWidget {
+  const _NotificationsSection();
+
+  @override
+  State<_NotificationsSection> createState() => _NotificationsSectionState();
+}
+
+class _NotificationsSectionState extends State<_NotificationsSection> {
+  String _permission = 'default';
+  bool _checking = true;
+  bool _busy = false;
+
+  bool get _granted => _permission == 'granted';
+  bool get _supported => _permission != 'unsupported';
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  Future<void> _check() async {
+    final permission = await notificationPermission();
+    if (!mounted) return;
+    setState(() {
+      _permission = permission;
+      _checking = false;
+    });
+  }
+
+  Future<void> _post() async {
+    final deps = AppScope.of(context);
+    final text = balanceNotificationText(
+      balance: deps.accounts.balance,
+      pending: deps.accounts.pendingDebts,
+      oweTotal: deps.accounts.oweTotal,
+    );
+    await showBalanceNotification(title: text.title, body: text.body);
+  }
+
+  Future<void> _grant() async {
+    setState(() => _busy = true);
+    final granted = await requestNotifications();
+    if (granted) await _post();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _permission = granted ? 'granted' : 'denied';
+    });
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(
+          granted
+              ? 'Fatto: la notifica con il saldo e i prestiti è sulla schermata di blocco.'
+              : 'Senza il permesso delle notifiche non riesco a mostrarla: riprova e tocca \u201cConsenti\u201d.',
+        ),
+      ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_checking) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.buttonBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.notifications_active_outlined,
+                size: 20,
+                color: _granted ? AppColors.primary : AppColors.textSecondary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Notifiche',
+                  style: AppTypography.bodyStrong.copyWith(fontSize: 15),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Sulla schermata di blocco: il saldo del risparmio e il promemoria dei soldi che devi restituire. Si aggiorna da sola a ogni movimento.',
+            style: AppTypography.bodySecondary.copyWith(fontSize: 13),
+          ),
+          const SizedBox(height: 10),
+          ListenableBuilder(
+            listenable: AppScope.of(context).accounts,
+            builder: (context, _) {
+              final accounts = AppScope.of(context).accounts;
+              final text = balanceNotificationText(
+                balance: accounts.balance,
+                pending: accounts.pendingDebts,
+                oweTotal: accounts.oweTotal,
+              );
+              return Container(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.buttonBorder),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Anteprima',
+                      style: AppTypography.bodySecondary.copyWith(fontSize: 11),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      text.title,
+                      style: AppTypography.bodyStrong.copyWith(fontSize: 14),
+                    ),
+                    Text(
+                      text.body,
+                      style: AppTypography.bodySecondary.copyWith(fontSize: 13),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          if (!_supported) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Per attivarla, apri BuckMe dall\u2019icona nella schermata Home: da Safari le notifiche non funzionano.',
+              style: AppTypography.bodySecondary.copyWith(fontSize: 13),
+            ),
+          ] else ...[
+            const SizedBox(height: 10),
+            if (_granted)
+              AppButton(
+                label: 'Mostra di nuovo la notifica',
+                onTap: _busy ? null : _post,
+              )
+            else
+              AppButton.primary(
+                label: 'Autorizza le notifiche',
+                loading: _busy,
+                onTap: _busy ? null : _grant,
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class ProfileSheet extends StatefulWidget {
   const ProfileSheet({super.key});
 
@@ -255,6 +419,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
         ),
         AppButton(label: 'Annulla', onTap: () => Navigator.of(context).pop()),
         const _AccountSection(),
+        const _NotificationsSection(),
       ],
     );
   }

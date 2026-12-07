@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -10,6 +12,8 @@ import '../data/repositories/repositories.dart';
 import '../state/accounts_controller.dart';
 import '../state/cloud_controller.dart';
 import '../state/profile_controller.dart';
+import '../services/notification_service.dart';
+import '../services/notification_text.dart';
 
 /// Composition root. This is the only place that decides which concrete data
 /// sources are used: replace the mock sources with REST/Firebase/Supabase
@@ -27,7 +31,7 @@ class AppDependencies {
     profile = ProfileController(profileStore);
     cloud = CloudController(cloudStore ?? CloudStore(), onRemoteApplied: _reloadLocal);
     // Every change of profile or money is sent to the account (when signed in).
-    accounts.addListener(_onLocalChanged);
+    accounts.addListener(_onAccountsChanged);
     profile.addListener(_onLocalChanged);
   }
 
@@ -62,6 +66,24 @@ class AppDependencies {
   void _onLocalChanged() {
     if (cloud.isApplyingRemote) return;
     cloud.markDirty();
+  }
+
+  /// Money changed: keep the lock-screen notification in step with it.
+  void _onAccountsChanged() {
+    _onLocalChanged();
+    unawaited(_refreshNotification());
+  }
+
+  /// Rewrites the notification with the balance and who is still waiting for
+  /// the money back. Does nothing until the phone allowed notifications.
+  Future<void> _refreshNotification() async {
+    if (await notificationPermission() != 'granted') return;
+    final text = balanceNotificationText(
+      balance: accounts.balance,
+      pending: accounts.pendingDebts,
+      oweTotal: accounts.oweTotal,
+    );
+    await showBalanceNotification(title: text.title, body: text.body);
   }
 
   /// Rewrites the app state from the preferences (after the account's data
@@ -105,7 +127,7 @@ class AppDependencies {
   }
 
   void dispose() {
-    accounts.removeListener(_onLocalChanged);
+    accounts.removeListener(_onAccountsChanged);
     profile.removeListener(_onLocalChanged);
     cloud.dispose();
     accounts.dispose();
