@@ -186,7 +186,7 @@ class _NotificationsSectionState extends State<_NotificationsSection> {
       pending: deps.accounts.pendingDebts,
       oweTotal: deps.accounts.oweTotal,
     );
-    await showBalanceNotification(title: text.title, body: text.body);
+    await showBalanceNotification(title: text.title, body: text.body, force: true);
   }
 
   Future<void> _grant() async {

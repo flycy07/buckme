@@ -68,15 +68,28 @@ class AppDependencies {
     cloud.markDirty();
   }
 
+  Timer? _notificationTimer;
+
   /// Money changed: keep the lock-screen notification in step with it.
   void _onAccountsChanged() {
     _onLocalChanged();
-    unawaited(_refreshNotification());
+    _scheduleNotification();
+  }
+
+  /// One movement notifies several times in a row (loading, then ready): wait
+  /// for the state to settle and draw the notification once.
+  void _scheduleNotification() {
+    _notificationTimer?.cancel();
+    _notificationTimer = Timer(const Duration(seconds: 2), () {
+      unawaited(_refreshNotification());
+    });
   }
 
   /// Rewrites the notification with the balance and who is still waiting for
-  /// the money back. Does nothing until the phone allowed notifications.
+  /// the money back. Does nothing until the phone allowed notifications, and
+  /// nothing at all when the text is the same as the one already shown.
   Future<void> _refreshNotification() async {
+    if (!accounts.isReady) return;
     if (await notificationPermission() != 'granted') return;
     final text = balanceNotificationText(
       balance: accounts.balance,
@@ -127,6 +140,7 @@ class AppDependencies {
   }
 
   void dispose() {
+    _notificationTimer?.cancel();
     accounts.removeListener(_onAccountsChanged);
     profile.removeListener(_onLocalChanged);
     cloud.dispose();

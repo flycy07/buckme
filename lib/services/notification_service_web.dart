@@ -65,13 +65,20 @@ Future<JSObject> _activated(JSObject registration) async {
   return registration;
 }
 
+/// Last text drawn: the same balance and the same loans must not buzz the
+/// phone again, otherwise every refresh piles up a new notification.
+String? _lastShown;
+
 /// Draws (or replaces, same [tag]) the notification with the balance and the
-/// money still to give back.
+/// money still to give back. Pass [force] to draw it even if it did not change.
 Future<void> showBalanceNotification({
   required String title,
   required String body,
   String tag = 'buckme-saldo',
+  bool force = false,
 }) async {
+  final key = '$tag|$title|$body';
+  if (!force && key == _lastShown) return;
   final registration = await _ensureWorker();
   if (registration == null) return;
   await _activated(registration);
@@ -88,6 +95,7 @@ Future<void> showBalanceNotification({
     await registration
         .callMethod<JSPromise<JSAny?>>('showNotification'.toJS, title.toJS, options)
         .toDart;
+    _lastShown = key;
   } catch (_) {
     // Without permission the phone refuses: the app keeps working.
   }

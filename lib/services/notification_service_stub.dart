@@ -9,4 +9,5 @@ Future<void> showBalanceNotification({
   required String title,
   required String body,
   String tag = 'buckme-saldo',
+  bool force = false,
 }) async {}
